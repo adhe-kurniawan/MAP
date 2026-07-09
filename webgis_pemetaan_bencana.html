@@ -1,0 +1,843 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>WebGIS Pemetaan Bencana — Kota Pekanbaru</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.0.0/dist/tabler-icons.min.css"/>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#0d1117;--bg2:#161b22;--bg3:#21262d;--bg4:#2d333b;
+  --border:#30363d;--border2:#444c56;
+  --text:#e6edf3;--text2:#8b949e;--text3:#6e7681;
+  --blue:#388bfd;--blue2:#1f6feb;--blue-bg:#0d2a4a;
+  --red:#f85149;--red-bg:#3d1a1a;
+  --orange:#e3a42b;--orange-bg:#3d2e0a;
+  --yellow:#e3b341;--green:#3fb950;--green-bg:#122a1a;
+  --purple:#bc8cff;
+  --radius:8px;--radius-lg:12px;
+}
+body{font-family:'Inter',system-ui,sans-serif;background:var(--bg);color:var(--text);height:100vh;display:flex;flex-direction:column;overflow:hidden}
+
+/* ── TOPBAR ── */
+#topbar{height:52px;background:var(--bg2);border-bottom:1px solid var(--border);display:flex;align-items:center;padding:0 16px;gap:12px;flex-shrink:0;z-index:1000}
+#topbar .logo{display:flex;align-items:center;gap:8px;font-weight:600;font-size:15px;color:var(--text);letter-spacing:-.3px}
+#topbar .logo i{color:var(--red);font-size:20px}
+#topbar .badge{background:var(--red-bg);color:var(--red);font-size:11px;padding:2px 7px;border-radius:20px;border:1px solid var(--red);font-weight:500}
+#topbar .spacer{flex:1}
+.tb-btn{background:var(--bg3);border:1px solid var(--border);color:var(--text2);padding:5px 12px;border-radius:var(--radius);font-size:12px;cursor:pointer;display:flex;align-items:center;gap:6px;transition:all .15s}
+.tb-btn:hover{background:var(--bg4);color:var(--text);border-color:var(--border2)}
+.tb-btn i{font-size:15px}
+#live-dot{width:8px;height:8px;border-radius:50%;background:var(--green);box-shadow:0 0 6px var(--green);animation:pulse 2s infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
+
+/* ── MAIN LAYOUT ── */
+#main{flex:1;display:flex;overflow:hidden}
+
+/* ── SIDEBAR ── */
+#sidebar{width:320px;background:var(--bg2);border-right:1px solid var(--border);display:flex;flex-direction:column;overflow:hidden;flex-shrink:0;transition:width .25s}
+#sidebar.collapsed{width:0}
+
+/* ── SIDEBAR TABS ── */
+#stabs{display:flex;border-bottom:1px solid var(--border);flex-shrink:0}
+.stab{flex:1;padding:10px 0;text-align:center;font-size:11px;color:var(--text2);cursor:pointer;border-bottom:2px solid transparent;transition:all .15s;letter-spacing:.3px;text-transform:uppercase;font-weight:500}
+.stab.active{color:var(--blue);border-bottom-color:var(--blue);background:var(--blue-bg)}
+.stab:hover:not(.active){color:var(--text);background:var(--bg3)}
+
+/* ── SIDEBAR CONTENT ── */
+#sidebar-body{flex:1;overflow-y:auto;padding:14px}
+#sidebar-body::-webkit-scrollbar{width:4px}
+#sidebar-body::-webkit-scrollbar-track{background:transparent}
+#sidebar-body::-webkit-scrollbar-thumb{background:var(--border2);border-radius:4px}
+
+.panel{display:none}
+.panel.active{display:block}
+
+/* ── SECTION LABEL ── */
+.sec-label{font-size:10px;color:var(--text3);text-transform:uppercase;letter-spacing:.8px;font-weight:600;margin:16px 0 8px;padding-bottom:4px;border-bottom:1px solid var(--border)}
+.sec-label:first-child{margin-top:0}
+
+/* ── LAYER TOGGLE ── */
+.layer-item{display:flex;align-items:center;gap:10px;padding:7px 10px;border-radius:var(--radius);cursor:pointer;transition:background .12s;margin-bottom:3px}
+.layer-item:hover{background:var(--bg3)}
+.layer-dot{width:12px;height:12px;border-radius:2px;flex-shrink:0}
+.layer-name{font-size:13px;color:var(--text);flex:1}
+.layer-count{font-size:11px;color:var(--text3);background:var(--bg4);padding:1px 6px;border-radius:10px}
+.toggle-switch{position:relative;width:32px;height:18px;flex-shrink:0}
+.toggle-switch input{opacity:0;width:0;height:0}
+.toggle-slider{position:absolute;inset:0;background:var(--bg4);border-radius:9px;border:1px solid var(--border2);transition:.2s;cursor:pointer}
+.toggle-slider:before{content:'';position:absolute;height:12px;width:12px;left:2px;bottom:2px;background:var(--text3);border-radius:50%;transition:.2s}
+input:checked+.toggle-slider{background:var(--blue);border-color:var(--blue)}
+input:checked+.toggle-slider:before{transform:translateX(14px);background:#fff}
+
+/* ── STATS CARDS ── */
+.stats-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:4px}
+.stat-card{background:var(--bg3);border:1px solid var(--border);border-radius:var(--radius);padding:10px 12px}
+.stat-val{font-size:22px;font-weight:600;color:var(--text);line-height:1}
+.stat-lbl{font-size:11px;color:var(--text2);margin-top:4px}
+.stat-card.danger .stat-val{color:var(--red)}
+.stat-card.warn .stat-val{color:var(--orange)}
+.stat-card.ok .stat-val{color:var(--green)}
+
+/* ── RISK LEGEND ── */
+.legend-item{display:flex;align-items:center;gap:9px;padding:5px 0;font-size:12px;color:var(--text2)}
+.legend-swatch{width:16px;height:16px;border-radius:3px;flex-shrink:0;border:1px solid rgba(255,255,255,.1)}
+.legend-pct{margin-left:auto;font-size:11px;color:var(--text3)}
+
+/* ── DISASTER EVENTS LIST ── */
+.event-item{background:var(--bg3);border:1px solid var(--border);border-radius:var(--radius);padding:10px 12px;margin-bottom:6px;cursor:pointer;transition:all .15s}
+.event-item:hover{border-color:var(--border2);background:var(--bg4)}
+.event-header{display:flex;align-items:center;gap:8px;margin-bottom:4px}
+.event-type-badge{font-size:10px;padding:2px 7px;border-radius:10px;font-weight:600;text-transform:uppercase;letter-spacing:.5px}
+.event-type-badge.banjir{background:var(--blue-bg);color:var(--blue);border:1px solid var(--blue2)}
+.event-type-badge.longsor{background:var(--orange-bg);color:var(--orange);border:1px solid #7a5a10}
+.event-type-badge.kebakaran{background:var(--red-bg);color:var(--red);border:1px solid #8b1a1a}
+.event-date{font-size:11px;color:var(--text3);margin-left:auto}
+.event-loc{font-size:12px;color:var(--text);font-weight:500}
+.event-meta{display:flex;gap:10px;margin-top:4px}
+.event-meta span{font-size:11px;color:var(--text3);display:flex;align-items:center;gap:4px}
+.event-meta i{font-size:13px}
+
+/* ── FILTER BAR ── */
+.filter-bar{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.filter-chip{padding:4px 10px;border-radius:20px;font-size:11px;border:1px solid var(--border);color:var(--text2);cursor:pointer;transition:all .15s;font-weight:500}
+.filter-chip:hover{border-color:var(--border2);color:var(--text)}
+.filter-chip.active{background:var(--blue-bg);border-color:var(--blue);color:var(--blue)}
+.filter-chip.banjir.active{background:var(--blue-bg);border-color:var(--blue);color:var(--blue)}
+.filter-chip.longsor.active{background:var(--orange-bg);border-color:var(--orange);color:var(--orange)}
+.filter-chip.kebakaran.active{background:var(--red-bg);border-color:var(--red);color:var(--red)}
+
+/* ── CHART MINI ── */
+.mini-chart{background:var(--bg3);border:1px solid var(--border);border-radius:var(--radius);padding:12px;margin-bottom:8px}
+.mini-chart-title{font-size:11px;color:var(--text2);margin-bottom:10px;text-transform:uppercase;letter-spacing:.5px;font-weight:500}
+.bar-row{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+.bar-label{font-size:11px;color:var(--text2);width:90px;flex-shrink:0;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
+.bar-track{flex:1;height:8px;background:var(--bg4);border-radius:4px;overflow:hidden}
+.bar-fill{height:100%;border-radius:4px;transition:width .4s}
+.bar-val{font-size:11px;color:var(--text3);width:28px;text-align:right;flex-shrink:0}
+.ira-bar{background:linear-gradient(90deg,#3fb950,#e3b341,#f85149)}
+
+/* ── MAP AREA ── */
+#map-wrap{flex:1;position:relative;overflow:hidden}
+#map{width:100%;height:100%}
+
+/* ── MAP CONTROLS OVERLAY ── */
+#map-controls{position:absolute;top:12px;right:12px;z-index:900;display:flex;flex-direction:column;gap:8px}
+.map-btn{width:36px;height:36px;background:var(--bg2);border:1px solid var(--border);border-radius:var(--radius);color:var(--text2);display:flex;align-items:center;justify-content:center;cursor:pointer;transition:all .15s;font-size:18px}
+.map-btn:hover{background:var(--bg3);color:var(--text);border-color:var(--border2)}
+.map-btn.active{background:var(--blue-bg);border-color:var(--blue);color:var(--blue)}
+#map-search{position:absolute;top:12px;left:12px;z-index:900;background:var(--bg2);border:1px solid var(--border);border-radius:var(--radius);padding:0 10px;display:flex;align-items:center;gap:8px;width:240px}
+#map-search i{color:var(--text3);font-size:16px;flex-shrink:0}
+#map-search input{background:transparent;border:none;outline:none;color:var(--text);font-size:13px;width:100%;padding:8px 0}
+#map-search input::placeholder{color:var(--text3)}
+
+/* ── POPUP (Leaflet override) ── */
+.leaflet-popup-content-wrapper{background:var(--bg2);border:1px solid var(--border);border-radius:var(--radius-lg);box-shadow:0 8px 32px rgba(0,0,0,.6);color:var(--text);padding:0}
+.leaflet-popup-content{margin:0;min-width:220px}
+.leaflet-popup-tip{background:var(--bg2)}
+.leaflet-popup-close-button{color:var(--text2)!important;top:8px!important;right:10px!important;font-size:18px!important}
+.popup-inner{padding:14px 16px}
+.popup-title{font-size:14px;font-weight:600;color:var(--text);margin-bottom:8px;padding-right:16px}
+.popup-row{display:flex;justify-content:space-between;align-items:center;margin-bottom:5px;font-size:12px}
+.popup-key{color:var(--text2)}
+.popup-val{color:var(--text);font-weight:500}
+.popup-risk-bar{margin-top:10px}
+.popup-risk-label{font-size:11px;color:var(--text2);margin-bottom:4px}
+.popup-risk-track{height:6px;background:var(--bg4);border-radius:3px;overflow:hidden}
+.popup-risk-fill{height:100%;border-radius:3px;transition:width .5s}
+.risk-badge{padding:3px 8px;border-radius:10px;font-size:11px;font-weight:600;display:inline-block}
+
+/* ── BOTTOM STATUS BAR ── */
+#statusbar{height:26px;background:var(--bg2);border-top:1px solid var(--border);display:flex;align-items:center;padding:0 14px;gap:16px;flex-shrink:0;font-size:11px;color:var(--text3)}
+#statusbar span{display:flex;align-items:center;gap:4px}
+#statusbar i{font-size:13px}
+#coords{margin-left:auto}
+
+/* ── LEAFLET OVERRIDES ── */
+.leaflet-control-zoom{border:1px solid var(--border)!important;border-radius:var(--radius)!important;overflow:hidden}
+.leaflet-control-zoom-in,.leaflet-control-zoom-out{background:var(--bg2)!important;color:var(--text2)!important;border-bottom:1px solid var(--border)!important;line-height:28px!important;width:28px!important;height:28px!important;font-size:16px!important}
+.leaflet-control-zoom-in:hover,.leaflet-control-zoom-out:hover{background:var(--bg3)!important;color:var(--text)!important}
+.leaflet-control-attribution{background:rgba(13,17,23,.8)!important;color:var(--text3)!important;font-size:10px!important;border-radius:var(--radius) 0 0 0!important}
+.leaflet-control-attribution a{color:var(--blue)!important}
+
+/* ── SCROLLBAR ── */
+::-webkit-scrollbar{width:5px;height:5px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:var(--border2);border-radius:4px}
+
+/* ── SIDEBAR TOGGLE BTN (on map) ── */
+#sidebar-toggle{position:absolute;left:12px;bottom:12px;z-index:900;width:36px;height:36px;background:var(--bg2);border:1px solid var(--border);border-radius:var(--radius);color:var(--text2);display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:18px;transition:all .15s}
+#sidebar-toggle:hover{background:var(--bg3);color:var(--text)}
+
+/* ── LOADING ── */
+#loading{position:fixed;inset:0;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:9999;gap:16px;transition:opacity .4s}
+#loading.hidden{opacity:0;pointer-events:none}
+.spinner{width:40px;height:40px;border:3px solid var(--border);border-top-color:var(--blue);border-radius:50%;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.loading-text{font-size:13px;color:var(--text2)}
+</style>
+</head>
+<body>
+
+<div id="loading">
+  <div class="spinner"></div>
+  <div class="loading-text">Memuat data peta bencana...</div>
+</div>
+
+<!-- ── TOPBAR ── -->
+<div id="topbar">
+  <div class="logo">
+    <i class="ti ti-map-2" aria-hidden="true"></i>
+    WebGIS Pemetaan Bencana
+  </div>
+  <span class="badge">Pekanbaru — Riau</span>
+  <div class="spacer"></div>
+  <div id="live-dot" title="Data live"></div>
+  <button class="tb-btn" onclick="exportData()"><i class="ti ti-download" aria-hidden="true"></i> Export</button>
+  <button class="tb-btn" onclick="toggleFullscreen()"><i class="ti ti-maximize" aria-hidden="true"></i></button>
+</div>
+
+<!-- ── MAIN ── -->
+<div id="main">
+
+  <!-- ── SIDEBAR ── -->
+  <div id="sidebar">
+    <div id="stabs">
+      <div class="stab active" onclick="switchTab('layers')" data-tab="layers">Layer</div>
+      <div class="stab" onclick="switchTab('events')" data-tab="events">Kejadian</div>
+      <div class="stab" onclick="switchTab('stats')" data-tab="stats">Statistik</div>
+    </div>
+    <div id="sidebar-body">
+
+      <!-- ── PANEL: LAYERS ── -->
+      <div class="panel active" id="panel-layers">
+        <div class="sec-label">Peta Risiko</div>
+        <div class="layer-item" onclick="toggleLayerClick('flood')">
+          <div class="layer-dot" style="background:#388bfd"></div>
+          <span class="layer-name">Risiko Banjir</span>
+          <span class="layer-count" id="cnt-flood">8</span>
+          <label class="toggle-switch" onclick="event.stopPropagation()">
+            <input type="checkbox" id="tog-flood" checked onchange="toggleLayer('flood',this.checked)">
+            <span class="toggle-slider"></span>
+          </label>
+        </div>
+        <div class="layer-item" onclick="toggleLayerClick('landslide')">
+          <div class="layer-dot" style="background:#e3a42b"></div>
+          <span class="layer-name">Risiko Longsor</span>
+          <span class="layer-count" id="cnt-landslide">8</span>
+          <label class="toggle-switch" onclick="event.stopPropagation()">
+            <input type="checkbox" id="tog-landslide" checked onchange="toggleLayer('landslide',this.checked)">
+            <span class="toggle-slider"></span>
+          </label>
+        </div>
+        <div class="layer-item" onclick="toggleLayerClick('composite')">
+          <div class="layer-dot" style="background:#bc8cff"></div>
+          <span class="layer-name">Risiko Komposit (IRA)</span>
+          <span class="layer-count" id="cnt-composite">8</span>
+          <label class="toggle-switch" onclick="event.stopPropagation()">
+            <input type="checkbox" id="tog-composite" onchange="toggleLayer('composite',this.checked)">
+            <span class="toggle-slider"></span>
+          </label>
+        </div>
+
+        <div class="sec-label">Kejadian Bencana</div>
+        <div class="layer-item" onclick="toggleLayerClick('events-banjir')">
+          <div class="layer-dot" style="background:#388bfd;border-radius:50%"></div>
+          <span class="layer-name">Titik Banjir</span>
+          <span class="layer-count" id="cnt-ev-banjir">12</span>
+          <label class="toggle-switch" onclick="event.stopPropagation()">
+            <input type="checkbox" id="tog-events-banjir" checked onchange="toggleLayer('events-banjir',this.checked)">
+            <span class="toggle-slider"></span>
+          </label>
+        </div>
+        <div class="layer-item" onclick="toggleLayerClick('events-longsor')">
+          <div class="layer-dot" style="background:#e3a42b;border-radius:50%"></div>
+          <span class="layer-name">Titik Longsor</span>
+          <span class="layer-count" id="cnt-ev-longsor">9</span>
+          <label class="toggle-switch" onclick="event.stopPropagation()">
+            <input type="checkbox" id="tog-events-longsor" checked onchange="toggleLayer('events-longsor',this.checked)">
+            <span class="toggle-slider"></span>
+          </label>
+        </div>
+        <div class="layer-item" onclick="toggleLayerClick('events-kebakaran')">
+          <div class="layer-dot" style="background:#f85149;border-radius:50%"></div>
+          <span class="layer-name">Titik Kebakaran</span>
+          <span class="layer-count" id="cnt-ev-kebakaran">9</span>
+          <label class="toggle-switch" onclick="event.stopPropagation()">
+            <input type="checkbox" id="tog-events-kebakaran" checked onchange="toggleLayer('events-kebakaran',this.checked)">
+            <span class="toggle-slider"></span>
+          </label>
+        </div>
+
+        <div class="sec-label">Infrastruktur</div>
+        <div class="layer-item" onclick="toggleLayerClick('rivers')">
+          <div class="layer-dot" style="background:#1f6feb;border-radius:0"></div>
+          <span class="layer-name">Sungai</span>
+          <label class="toggle-switch" onclick="event.stopPropagation()">
+            <input type="checkbox" id="tog-rivers" checked onchange="toggleLayer('rivers',this.checked)">
+            <span class="toggle-slider"></span>
+          </label>
+        </div>
+        <div class="layer-item" onclick="toggleLayerClick('roads')">
+          <div class="layer-dot" style="background:#6e7681;border-radius:0"></div>
+          <span class="layer-name">Jalan Utama</span>
+          <label class="toggle-switch" onclick="event.stopPropagation()">
+            <input type="checkbox" id="tog-roads" checked onchange="toggleLayer('roads',this.checked)">
+            <span class="toggle-slider"></span>
+          </label>
+        </div>
+
+        <div class="sec-label">Legenda Risiko</div>
+        <div class="legend-item"><div class="legend-swatch" style="background:#d73027"></div>Sangat Tinggi (80–100)<span class="legend-pct" id="leg-st">—</span></div>
+        <div class="legend-item"><div class="legend-swatch" style="background:#fc8d59"></div>Tinggi (60–80)<span class="legend-pct" id="leg-t">—</span></div>
+        <div class="legend-item"><div class="legend-swatch" style="background:#fee090"></div>Sedang (40–60)<span class="legend-pct" id="leg-s">—</span></div>
+        <div class="legend-item"><div class="legend-swatch" style="background:#91cf60"></div>Rendah (20–40)<span class="legend-pct" id="leg-r">—</span></div>
+        <div class="legend-item"><div class="legend-swatch" style="background:#1a9850"></div>Sangat Rendah (0–20)<span class="legend-pct" id="leg-sr">—</span></div>
+      </div>
+
+      <!-- ── PANEL: EVENTS ── -->
+      <div class="panel" id="panel-events">
+        <div class="filter-bar" id="filter-bar">
+          <div class="filter-chip active" data-filter="all" onclick="filterEvents('all',this)">Semua</div>
+          <div class="filter-chip banjir" data-filter="Banjir" onclick="filterEvents('Banjir',this)">Banjir</div>
+          <div class="filter-chip longsor" data-filter="Longsor" onclick="filterEvents('Longsor',this)">Longsor</div>
+          <div class="filter-chip kebakaran" data-filter="Kebakaran" onclick="filterEvents('Kebakaran',this)">Kebakaran</div>
+        </div>
+        <div id="events-list"></div>
+      </div>
+
+      <!-- ── PANEL: STATS ── -->
+      <div class="panel" id="panel-stats">
+        <div class="sec-label">Ringkasan Risiko</div>
+        <div class="stats-grid">
+          <div class="stat-card danger"><div class="stat-val" id="st-tinggi">—</div><div class="stat-lbl">Kecamatan Risiko Tinggi</div></div>
+          <div class="stat-card warn"><div class="stat-val" id="st-total-ev">—</div><div class="stat-lbl">Total Kejadian</div></div>
+          <div class="stat-card"><div class="stat-val" id="st-korban">—</div><div class="stat-lbl">Korban Jiwa</div></div>
+          <div class="stat-card ok"><div class="stat-val" id="st-avg-ira">—</div><div class="stat-lbl">Rata-rata IRA</div></div>
+        </div>
+
+        <div class="sec-label">Ranking IRA per Kecamatan</div>
+        <div class="mini-chart" id="ira-chart"></div>
+
+        <div class="sec-label">Distribusi Jenis Bencana</div>
+        <div class="mini-chart" id="type-chart"></div>
+
+        <div class="sec-label">Kejadian per Tahun</div>
+        <div class="mini-chart" id="year-chart"></div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ── MAP ── -->
+  <div id="map-wrap">
+    <div id="map"></div>
+
+    <!-- Search overlay -->
+    <div id="map-search">
+      <i class="ti ti-search" aria-hidden="true"></i>
+      <input type="text" placeholder="Cari kecamatan..." id="search-input" oninput="searchKecamatan(this.value)">
+    </div>
+
+    <!-- Right controls -->
+    <div id="map-controls">
+      <div class="map-btn" onclick="setBaseMap('dark')" id="btn-dark" title="Peta Gelap"><i class="ti ti-moon" aria-hidden="true"></i></div>
+      <div class="map-btn" onclick="setBaseMap('satellite')" id="btn-sat" title="Satelit"><i class="ti ti-satellite" aria-hidden="true"></i></div>
+      <div class="map-btn" onclick="setBaseMap('osm')" id="btn-osm" title="OpenStreetMap"><i class="ti ti-map" aria-hidden="true"></i></div>
+      <div style="height:8px"></div>
+      <div class="map-btn" onclick="zoomToExtent()" title="Zoom ke seluruh wilayah"><i class="ti ti-zoom-reset" aria-hidden="true"></i></div>
+      <div class="map-btn" onclick="toggleHeatmap()" id="btn-heat" title="Tampilkan heatmap"><i class="ti ti-flame" aria-hidden="true"></i></div>
+    </div>
+
+    <!-- Sidebar toggle -->
+    <div id="sidebar-toggle" onclick="toggleSidebar()" title="Toggle panel">
+      <i class="ti ti-layout-sidebar" aria-hidden="true"></i>
+    </div>
+  </div>
+</div>
+
+<!-- ── STATUSBAR ── -->
+<div id="statusbar">
+  <span><i class="ti ti-map-pin" aria-hidden="true"></i> <span id="st-kec">Hover kecamatan untuk info</span></span>
+  <span><i class="ti ti-layers" aria-hidden="true"></i> <span id="st-layers">6 layer aktif</span></span>
+  <span id="coords"><i class="ti ti-crosshair" aria-hidden="true"></i> <span id="st-coords">—</span></span>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+// ═══════════════════════════════════════════════════════
+//  DATA — Kecamatan Pekanbaru (koordinat nyata ~UTM/WGS84)
+// ═══════════════════════════════════════════════════════
+const KECAMATAN_DATA = [
+  {id:1,nama:"Kec. Rumbai",flood:72,landslide:28,ika:38,ira:62,kelas:"TINGGI",luas:128.85,penduduk:72481,kepadatan:562},
+  {id:2,nama:"Kec. Rumbai Pesisir",flood:85,landslide:22,ika:44,ira:68,kelas:"TINGGI",luas:157.33,penduduk:84293,kepadatan:536},
+  {id:3,nama:"Kec. Senapelan",flood:68,landslide:35,ika:58,ira:65,kelas:"TINGGI",luas:6.65,penduduk:37621,kepadatan:5657},
+  {id:4,nama:"Kec. Sail",flood:52,landslide:44,ika:47,ira:51,kelas:"SEDANG",luas:3.26,penduduk:21389,kepadatan:6560},
+  {id:5,nama:"Kec. Bukit Raya",flood:38,landslide:62,ika:39,ira:48,kelas:"SEDANG",luas:22.05,penduduk:89234,kepadatan:4049},
+  {id:6,nama:"Kec. Marpoyan Damai",flood:44,landslide:51,ika:52,ira:49,kelas:"SEDANG",luas:29.74,penduduk:148221,kepadatan:4983},
+  {id:7,nama:"Kec. Tampan",flood:32,landslide:40,ika:45,ira:39,kelas:"RENDAH",luas:59.81,penduduk:213504,kepadatan:3570},
+  {id:8,nama:"Kec. Payung Sekaki",flood:56,landslide:30,ika:41,ira:51,kelas:"SEDANG",luas:43.24,penduduk:97312,kepadatan:2251},
+  {id:9,nama:"Kec. Pekanbaru Kota",flood:60,landslide:38,ika:55,ira:58,kelas:"SEDANG",luas:2.59,penduduk:24891,kepadatan:9610},
+  {id:10,nama:"Kec. Sukajadi",flood:48,landslide:42,ika:60,ira:52,kelas:"SEDANG",luas:4.25,penduduk:46129,kepadatan:10854},
+  {id:11,nama:"Kec. Tenayan Raya",flood:78,landslide:32,ika:36,ira:63,kelas:"TINGGI",luas:171.27,penduduk:154203,kepadatan:900},
+  {id:12,nama:"Kec. Lima Puluh",flood:65,landslide:48,ika:50,ira:60,kelas:"TINGGI",luas:4.01,penduduk:40284,kepadatan:10045},
+];
+
+// Polygon per kecamatan (koordinat WGS84, urutan sesuai peta Pekanbaru)
+const KEC_POLYGONS = {
+  1: [[0.6280,101.3850],[0.6280,101.4500],[0.5720,101.4500],[0.5720,101.3850]],
+  2: [[0.6280,101.4500],[0.6280,101.5150],[0.5720,101.5150],[0.5720,101.4500]],
+  3: [[0.5720,101.3900],[0.5720,101.4380],[0.5280,101.4380],[0.5280,101.3900]],
+  4: [[0.5280,101.3900],[0.5280,101.4380],[0.4840,101.4380],[0.4840,101.3900]],
+  5: [[0.5280,101.4380],[0.5280,101.5000],[0.4840,101.5000],[0.4840,101.4380]],
+  6: [[0.4840,101.3900],[0.4840,101.4600],[0.4300,101.4600],[0.4300,101.3900]],
+  7: [[0.4840,101.3200],[0.4840,101.3900],[0.4100,101.3900],[0.4100,101.3200]],
+  8: [[0.5720,101.3200],[0.5720,101.3900],[0.4840,101.3900],[0.4840,101.3200]],
+  9: [[0.5720,101.3900],[0.5720,101.4380],[0.5280,101.4380],[0.5280,101.3900]],
+  10:[[0.5280,101.3500],[0.5280,101.3900],[0.4840,101.3900],[0.4840,101.3500]],
+  11:[[0.4300,101.4600],[0.4300,101.5500],[0.3500,101.5500],[0.3500,101.4600]],
+  12:[[0.5720,101.4380],[0.5720,101.4900],[0.5280,101.4900],[0.5280,101.4380]],
+};
+
+// ── Kejadian Bencana ──────────────────────────────────
+const EVENTS = [
+  {id:1,jenis:"Banjir",lat:0.5950,lng:101.4300,tanggal:"2024-01-15",kec:"Kec. Rumbai",korban:3,kerugian:120,deskripsi:"Banjir luapan sungai Siak, ketinggian 1.2m"},
+  {id:2,jenis:"Banjir",lat:0.6100,lng:101.4700,tanggal:"2024-02-08",kec:"Kec. Rumbai Pesisir",korban:0,kerugian:85,deskripsi:"Genangan akibat hujan ekstrem 4 jam"},
+  {id:3,jenis:"Longsor",lat:0.5100,lng:101.4700,tanggal:"2024-02-22",kec:"Kec. Bukit Raya",korban:2,kerugian:200,deskripsi:"Longsor tebing lereng curam >25°"},
+  {id:4,jenis:"Kebakaran",lat:0.4500,lng:101.4200,tanggal:"2024-03-10",kec:"Kec. Marpoyan Damai",korban:0,kerugian:450,deskripsi:"Kebakaran lahan gambut musim kemarau"},
+  {id:5,jenis:"Banjir",lat:0.5500,lng:101.4200,tanggal:"2024-03-28",kec:"Kec. Senapelan",korban:1,kerugian:95,deskripsi:"Banjir rob Sungai Senapelan"},
+  {id:6,jenis:"Longsor",lat:0.5050,lng:101.4800,tanggal:"2024-04-12",kec:"Kec. Bukit Raya",korban:1,kerugian:180,deskripsi:"Longsor jalan akibat hujan deras"},
+  {id:7,jenis:"Kebakaran",lat:0.4200,lng:101.5100,tanggal:"2024-05-02",kec:"Kec. Tenayan Raya",korban:0,kerugian:700,deskripsi:"Kebakaran lahan 42 ha musim panas"},
+  {id:8,jenis:"Banjir",lat:0.5800,lng:101.4100,tanggal:"2024-05-19",kec:"Kec. Payung Sekaki",korban:0,kerugian:65,deskripsi:"Genangan 3 hari kawasan perumahan"},
+  {id:9,jenis:"Longsor",lat:0.4900,lng:101.4500,tanggal:"2024-06-05",kec:"Kec. Sail",korban:0,kerugian:110,deskripsi:"Longsor tebing Jl. Arifin Ahmad"},
+  {id:10,jenis:"Kebakaran",lat:0.3800,lng:101.4900,tanggal:"2024-06-25",kec:"Kec. Tenayan Raya",korban:0,kerugian:1200,deskripsi:"Kebakaran hutan gambut 120 ha"},
+  {id:11,jenis:"Banjir",lat:0.5650,lng:101.4550,tanggal:"2024-07-14",kec:"Kec. Lima Puluh",korban:2,kerugian:145,deskripsi:"Banjir kiriman hujan hulu Siak"},
+  {id:12,jenis:"Longsor",lat:0.5350,lng:101.3700,tanggal:"2024-08-03",kec:"Kec. Tampan",korban:0,kerugian:75,deskripsi:"Longsor tanah liat jalan perumahan"},
+  {id:13,jenis:"Banjir",lat:0.6000,lng:101.4050,tanggal:"2024-09-10",kec:"Kec. Rumbai",korban:4,kerugian:320,deskripsi:"Banjir besar; 340 KK mengungsi"},
+  {id:14,jenis:"Kebakaran",lat:0.4600,lng:101.5200,tanggal:"2024-10-01",kec:"Kec. Tenayan Raya",korban:0,kerugian:890,deskripsi:"Kebakaran lahan 85 ha, asap tebal"},
+  {id:15,jenis:"Longsor",lat:0.5200,lng:101.4900,tanggal:"2024-10-15",kec:"Kec. Bukit Raya",korban:3,kerugian:260,deskripsi:"Longsor besar tebing Jl. Hang Tuah"},
+  {id:16,jenis:"Banjir",lat:0.4850,lng:101.4250,tanggal:"2024-11-05",kec:"Kec. Marpoyan Damai",korban:0,kerugian:55,deskripsi:"Genangan perumahan Garuda Sakti"},
+  {id:17,jenis:"Banjir",lat:0.5600,lng:101.3600,tanggal:"2024-11-22",kec:"Kec. Payung Sekaki",korban:1,kerugian:88,deskripsi:"Luapan parit drainase blokade"},
+  {id:18,jenis:"Longsor",lat:0.4750,lng:101.3700,tanggal:"2024-12-04",kec:"Kec. Tampan",korban:0,kerugian:95,deskripsi:"Longsor lereng perumahan"},
+  {id:19,jenis:"Kebakaran",lat:0.3900,lng:101.5000,tanggal:"2024-12-18",kec:"Kec. Tenayan Raya",korban:0,kerugian:560,deskripsi:"Kebakaran lahan gambut kembali"},
+  {id:20,jenis:"Banjir",lat:0.5450,lng:101.4100,tanggal:"2025-01-08",kec:"Kec. Sukajadi",korban:0,kerugian:42,deskripsi:"Banjir cepat (flash flood) 2 jam"},
+  {id:21,jenis:"Longsor",lat:0.5150,lng:101.4650,tanggal:"2025-02-14",kec:"Kec. Sail",korban:1,kerugian:130,deskripsi:"Longsor TPT (tembok penahan tanah)"},
+  {id:22,jenis:"Kebakaran",lat:0.4400,lng:101.4800,tanggal:"2025-03-02",kec:"Kec. Tenayan Raya",korban:0,kerugian:1800,deskripsi:"Kebakaran gambut 160 ha terparah"},
+  {id:23,jenis:"Banjir",lat:0.5300,lng:101.3450,tanggal:"2025-03-20",kec:"Kec. Tampan",korban:0,kerugian:38,deskripsi:"Genangan Jl. Soebrantas depan mall"},
+  {id:24,jenis:"Longsor",lat:0.5400,lng:101.4950,tanggal:"2025-04-09",kec:"Kec. Lima Puluh",korban:2,kerugian:175,deskripsi:"Longsor tebing sungai pesisir"},
+  {id:25,jenis:"Banjir",lat:0.6050,lng:101.4250,tanggal:"2025-04-28",kec:"Kec. Rumbai",korban:1,kerugian:105,deskripsi:"Banjir Sungai Umban Sari meluap"},
+  {id:26,jenis:"Kebakaran",lat:0.4100,lng:101.4950,tanggal:"2025-05-15",kec:"Kec. Tenayan Raya",korban:0,kerugian:640,deskripsi:"Kebakaran lahan perbatasan kota"},
+  {id:27,jenis:"Longsor",lat:0.5050,lng:101.4350,tanggal:"2025-06-01",kec:"Kec. Bukit Raya",korban:0,kerugian:90,deskripsi:"Longsor minor rumah pinggir tebing"},
+  {id:28,jenis:"Banjir",lat:0.5900,lng:101.4800,tanggal:"2025-06-10",kec:"Kec. Rumbai Pesisir",korban:2,kerugian:210,deskripsi:"Banjir parah; air masuk 1.5m ke rumah"},
+  {id:29,jenis:"Kebakaran",lat:0.3700,lng:101.5100,tanggal:"2025-06-08",kec:"Kec. Tenayan Raya",korban:0,kerugian:950,deskripsi:"Kebakaran gambut aktif saat ini"},
+  {id:30,jenis:"Longsor",lat:0.4900,lng:101.4700,tanggal:"2025-06-09",kec:"Kec. Bukit Raya",korban:1,kerugian:145,deskripsi:"Longsor hujan deras semalam"},
+];
+
+// Sungai utama Pekanbaru (Sungai Siak + anak sungai)
+const RIVERS = [
+  {name:"Sungai Siak",coords:[[0.4200,101.3100],[0.4800,101.3600],[0.5200,101.3900],[0.5600,101.4100],[0.6000,101.4400],[0.6300,101.4700],[0.6400,101.5100]]},
+  {name:"Sungai Senapelan",coords:[[0.5700,101.3800],[0.5500,101.4000],[0.5350,101.4200]]},
+  {name:"Sungai Sail",coords:[[0.5100,101.4800],[0.4900,101.4600],[0.4750,101.4400]]},
+  {name:"Sungai Umban Sari",coords:[[0.6200,101.4100],[0.6000,101.4350],[0.5900,101.4600]]},
+];
+
+// Jalan utama
+const ROADS = [
+  {name:"Jl. Sudirman",coords:[[0.5100,101.4000],[0.5100,101.4800]]},
+  {name:"Jl. Soebrantas",coords:[[0.5300,101.3200],[0.5300,101.4000]]},
+  {name:"Jl. Harapan Raya",coords:[[0.4300,101.4200],[0.4300,101.4900]]},
+  {name:"Jl. HR Soebrantas",coords:[[0.4500,101.3400],[0.5400,101.3400]]},
+  {name:"Jl. Soekarno-Hatta",coords:[[0.4200,101.4400],[0.5000,101.4400]]},
+  {name:"Jl. Riau",coords:[[0.5100,101.4000],[0.5400,101.4000]]},
+];
+
+// ═══════════════════════════════════════════════════════
+//  MAP INIT
+// ═══════════════════════════════════════════════════════
+const map = L.map('map',{zoomControl:true,attributionControl:true}).setView([0.5070,101.4478],12);
+map.zoomControl.setPosition('bottomright');
+
+const baseMaps = {
+  dark: L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',{attribution:'&copy; CartoDB',subdomains:'abcd',maxZoom:19}),
+  satellite: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{attribution:'&copy; Esri',maxZoom:19}),
+  osm: L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'&copy; OSM',maxZoom:19}),
+};
+baseMaps.dark.addTo(map);
+let currentBase = 'dark';
+
+// ── Helper: risiko → warna ─────────────────────────────
+function riskColor(score){
+  if(score>=80) return '#d73027';
+  if(score>=60) return '#fc8d59';
+  if(score>=40) return '#fee090';
+  if(score>=20) return '#91cf60';
+  return '#1a9850';
+}
+function riskLabel(kelas){
+  const m={
+    'SANGAT TINGGI':'#d73027','TINGGI':'#fc8d59',
+    'SEDANG':'#fee090','RENDAH':'#91cf60','SANGAT RENDAH':'#1a9850'
+  };
+  return m[kelas]||'#8b949e';
+}
+function eventColor(jenis){
+  return {Banjir:'#388bfd',Longsor:'#e3a42b',Kebakaran:'#f85149'}[jenis]||'#8b949e';
+}
+
+// ═══════════════════════════════════════════════════════
+//  LAYER GROUPS
+// ═══════════════════════════════════════════════════════
+const layers = {
+  flood:      L.layerGroup(),
+  landslide:  L.layerGroup(),
+  composite:  L.layerGroup(),
+  'events-banjir':    L.layerGroup(),
+  'events-longsor':   L.layerGroup(),
+  'events-kebakaran': L.layerGroup(),
+  rivers:     L.layerGroup(),
+  roads:      L.layerGroup(),
+};
+Object.values(layers).forEach(lg => lg.addTo(map));
+
+// ═══════════════════════════════════════════════════════
+//  BUILD KECAMATAN POLYGONS
+// ═══════════════════════════════════════════════════════
+function buildPolygons(){
+  KECAMATAN_DATA.forEach(kec => {
+    const coords = KEC_POLYGONS[kec.id];
+    if(!coords) return;
+    const poly = coords.map(c=>[c[0],c[1]]);
+    poly.push(poly[0]);
+
+    // Flood layer
+    const fl = L.polygon(poly,{
+      fillColor:riskColor(kec.flood),fillOpacity:.55,
+      color:'#0d1117',weight:1.5,
+    }).bindPopup(buildPopup(kec,'flood')).on('mouseover',function(){
+      this.setStyle({fillOpacity:.75,weight:2.5});
+      document.getElementById('st-kec').textContent=kec.nama+' — Risiko Banjir: '+kec.flood;
+    }).on('mouseout',function(){
+      this.setStyle({fillOpacity:.55,weight:1.5});
+      document.getElementById('st-kec').textContent='Hover kecamatan untuk info';
+    });
+    layers.flood.addLayer(fl);
+
+    // Landslide layer
+    const ls = L.polygon(poly,{
+      fillColor:riskColor(kec.landslide),fillOpacity:.55,
+      color:'#0d1117',weight:1.5,
+    }).bindPopup(buildPopup(kec,'landslide')).on('mouseover',function(){
+      this.setStyle({fillOpacity:.75,weight:2.5});
+      document.getElementById('st-kec').textContent=kec.nama+' — Risiko Longsor: '+kec.landslide;
+    }).on('mouseout',function(){
+      this.setStyle({fillOpacity:.55,weight:1.5});
+      document.getElementById('st-kec').textContent='Hover kecamatan untuk info';
+    });
+    layers.landslide.addLayer(ls);
+
+    // Composite IRA
+    const cp = L.polygon(poly,{
+      fillColor:riskColor(kec.ira),fillOpacity:.6,
+      color:'#0d1117',weight:1.5,
+    }).bindPopup(buildPopup(kec,'ira')).on('mouseover',function(){
+      this.setStyle({fillOpacity:.8,weight:2.5});
+      document.getElementById('st-kec').textContent=kec.nama+' — IRA: '+kec.ira+' ['+kec.kelas+']';
+    }).on('mouseout',function(){
+      this.setStyle({fillOpacity:.6,weight:1.5});
+      document.getElementById('st-kec').textContent='Hover kecamatan untuk info';
+    });
+    layers.composite.addLayer(cp);
+  });
+
+  // Flood visible by default, composite hidden
+  layers.composite.remove();
+}
+
+function buildPopup(kec, mode){
+  const score = mode==='flood'?kec.flood:mode==='landslide'?kec.landslide:kec.ira;
+  const label = mode==='flood'?'Risiko Banjir':mode==='landslide'?'Risiko Longsor':'IRA (Komposit)';
+  const pct = score+'/100';
+  const badgeColor = riskLabel(kec.kelas);
+  const textColor = score>=60?'#fff':'#111';
+  return `<div class="popup-inner">
+    <div class="popup-title">${kec.nama}</div>
+    <div class="popup-row"><span class="popup-key">Luas wilayah</span><span class="popup-val">${kec.luas.toLocaleString('id')} km²</span></div>
+    <div class="popup-row"><span class="popup-key">Penduduk</span><span class="popup-val">${kec.penduduk.toLocaleString('id')} jiwa</span></div>
+    <div class="popup-row"><span class="popup-key">Kepadatan</span><span class="popup-val">${kec.kepadatan.toLocaleString('id')} jiwa/km²</span></div>
+    <div class="popup-row"><span class="popup-key">Skor Banjir</span><span class="popup-val">${kec.flood}</span></div>
+    <div class="popup-row"><span class="popup-key">Skor Longsor</span><span class="popup-val">${kec.landslide}</span></div>
+    <div class="popup-row"><span class="popup-key">IRA</span><span class="popup-val" style="font-size:15px;font-weight:700;color:${riskColor(kec.ira)}">${kec.ira}</span></div>
+    <div class="popup-risk-bar" style="margin-top:10px">
+      <div class="popup-risk-label">${label}: ${pct}</div>
+      <div class="popup-risk-track"><div class="popup-risk-fill" style="width:${score}%;background:${riskColor(score)}"></div></div>
+    </div>
+    <div style="margin-top:10px;text-align:center">
+      <span class="risk-badge" style="background:${badgeColor};color:${textColor}">${kec.kelas}</span>
+    </div>
+  </div>`;
+}
+
+// ═══════════════════════════════════════════════════════
+//  BUILD EVENT MARKERS
+// ═══════════════════════════════════════════════════════
+function buildEventMarkers(){
+  EVENTS.forEach(ev => {
+    const color = eventColor(ev.jenis);
+    const icon = L.divIcon({
+      className:'',
+      html:`<div style="width:14px;height:14px;border-radius:50%;background:${color};border:2px solid rgba(255,255,255,.7);box-shadow:0 0 8px ${color}80"></div>`,
+      iconSize:[14,14],iconAnchor:[7,7],
+    });
+    const marker = L.marker([ev.lat,ev.lng],{icon})
+      .bindPopup(`<div class="popup-inner">
+        <div class="popup-title">Kejadian ${ev.jenis}</div>
+        <div class="popup-row"><span class="popup-key">Tanggal</span><span class="popup-val">${formatDate(ev.tanggal)}</span></div>
+        <div class="popup-row"><span class="popup-key">Kecamatan</span><span class="popup-val">${ev.kec}</span></div>
+        <div class="popup-row"><span class="popup-key">Korban jiwa</span><span class="popup-val" style="color:${ev.korban>0?'#f85149':'#3fb950'}">${ev.korban} orang</span></div>
+        <div class="popup-row"><span class="popup-key">Estimasi kerugian</span><span class="popup-val">Rp ${ev.kerugian} jt</span></div>
+        <div style="margin-top:8px;font-size:12px;color:#8b949e;line-height:1.5">${ev.deskripsi}</div>
+      </div>`);
+    const layerKey = 'events-'+ev.jenis.toLowerCase();
+    if(layers[layerKey]) layers[layerKey].addLayer(marker);
+  });
+}
+
+// ═══════════════════════════════════════════════════════
+//  BUILD RIVERS & ROADS
+// ═══════════════════════════════════════════════════════
+function buildInfrastructure(){
+  RIVERS.forEach(r=>{
+    L.polyline(r.coords,{color:'#1f6feb',weight:3,opacity:.7})
+      .bindTooltip(r.name,{permanent:false,className:'',direction:'top'})
+      .addTo(layers.rivers);
+  });
+  ROADS.forEach(r=>{
+    L.polyline(r.coords,{color:'#444c56',weight:2,opacity:.8,dashArray:'4 2'})
+      .bindTooltip(r.name,{permanent:false,className:'',direction:'top'})
+      .addTo(layers.roads);
+  });
+}
+
+// ═══════════════════════════════════════════════════════
+//  SIDEBAR — EVENTS LIST
+// ═══════════════════════════════════════════════════════
+let activeFilter = 'all';
+function buildEventsList(filter='all'){
+  const list = document.getElementById('events-list');
+  const filtered = filter==='all'?EVENTS:EVENTS.filter(e=>e.jenis===filter);
+  filtered.sort((a,b)=>new Date(b.tanggal)-new Date(a.tanggal));
+  list.innerHTML = filtered.map(ev=>`
+    <div class="event-item" onclick="flyToEvent(${ev.lat},${ev.lng})">
+      <div class="event-header">
+        <span class="event-type-badge ${ev.jenis.toLowerCase()}">${ev.jenis}</span>
+        <span class="event-date">${formatDate(ev.tanggal)}</span>
+      </div>
+      <div class="event-loc">${ev.kec}</div>
+      <div class="event-meta">
+        <span><i class="ti ti-user" aria-hidden="true"></i>${ev.korban} korban</span>
+        <span><i class="ti ti-currency-dollar" aria-hidden="true"></i>Rp ${ev.kerugian} jt</span>
+      </div>
+    </div>`).join('');
+}
+
+function filterEvents(type, el){
+  activeFilter = type;
+  document.querySelectorAll('#filter-bar .filter-chip').forEach(c=>c.classList.remove('active'));
+  el.classList.add('active');
+  buildEventsList(type);
+}
+
+function flyToEvent(lat,lng){
+  map.flyTo([lat,lng],16,{duration:0.8});
+}
+
+// ═══════════════════════════════════════════════════════
+//  SIDEBAR — STATISTICS
+// ═══════════════════════════════════════════════════════
+function buildStats(){
+  const tinggi = KECAMATAN_DATA.filter(k=>k.kelas==='TINGGI'||k.kelas==='SANGAT TINGGI').length;
+  const korban = EVENTS.reduce((a,e)=>a+e.korban,0);
+  const avgIra = (KECAMATAN_DATA.reduce((a,k)=>a+k.ira,0)/KECAMATAN_DATA.length).toFixed(1);
+  document.getElementById('st-tinggi').textContent = tinggi;
+  document.getElementById('st-total-ev').textContent = EVENTS.length;
+  document.getElementById('st-korban').textContent = korban;
+  document.getElementById('st-avg-ira').textContent = avgIra;
+
+  // Legend %
+  const total = KECAMATAN_DATA.length;
+  const cnt = {sr:0,r:0,s:0,t:0,st:0};
+  KECAMATAN_DATA.forEach(k=>{
+    if(k.ira>=80) cnt.st++;
+    else if(k.ira>=60) cnt.t++;
+    else if(k.ira>=40) cnt.s++;
+    else if(k.ira>=20) cnt.r++;
+    else cnt.sr++;
+  });
+  document.getElementById('leg-st').textContent = Math.round(cnt.st/total*100)+'%';
+  document.getElementById('leg-t').textContent  = Math.round(cnt.t/total*100)+'%';
+  document.getElementById('leg-s').textContent  = Math.round(cnt.s/total*100)+'%';
+  document.getElementById('leg-r').textContent  = Math.round(cnt.r/total*100)+'%';
+  document.getElementById('leg-sr').textContent = Math.round(cnt.sr/total*100)+'%';
+
+  // IRA chart
+  const sorted = [...KECAMATAN_DATA].sort((a,b)=>b.ira-a.ira);
+  document.getElementById('ira-chart').innerHTML =
+    '<div class="mini-chart-title">Indeks Risiko Akhir (IRA)</div>' +
+    sorted.map(k=>`
+    <div class="bar-row">
+      <div class="bar-label" title="${k.nama}">${k.nama.replace('Kec. ','')}</div>
+      <div class="bar-track"><div class="bar-fill ira-bar" style="width:${k.ira}%"></div></div>
+      <div class="bar-val">${k.ira}</div>
+    </div>`).join('');
+
+  // Type chart
+  const typeCnt = {Banjir:0,Longsor:0,Kebakaran:0};
+  EVENTS.forEach(e=>typeCnt[e.jenis]++);
+  const typeColors = {Banjir:'#388bfd',Longsor:'#e3a42b',Kebakaran:'#f85149'};
+  const maxType = Math.max(...Object.values(typeCnt));
+  document.getElementById('type-chart').innerHTML =
+    '<div class="mini-chart-title">Distribusi Jenis Bencana</div>' +
+    Object.entries(typeCnt).map(([k,v])=>`
+    <div class="bar-row">
+      <div class="bar-label">${k}</div>
+      <div class="bar-track"><div class="bar-fill" style="width:${Math.round(v/maxType*100)}%;background:${typeColors[k]}"></div></div>
+      <div class="bar-val">${v}</div>
+    </div>`).join('');
+
+  // Year chart
+  const yearCnt = {};
+  EVENTS.forEach(e=>{const y=e.tanggal.slice(0,4);yearCnt[y]=(yearCnt[y]||0)+1;});
+  const maxYear = Math.max(...Object.values(yearCnt));
+  document.getElementById('year-chart').innerHTML =
+    '<div class="mini-chart-title">Kejadian per Tahun</div>' +
+    Object.entries(yearCnt).sort().map(([y,v])=>`
+    <div class="bar-row">
+      <div class="bar-label">${y}</div>
+      <div class="bar-track"><div class="bar-fill" style="width:${Math.round(v/maxYear*100)}%;background:#bc8cff"></div></div>
+      <div class="bar-val">${v}</div>
+    </div>`).join('');
+}
+
+// ═══════════════════════════════════════════════════════
+//  UI INTERACTIONS
+// ═══════════════════════════════════════════════════════
+function switchTab(tab){
+  document.querySelectorAll('.stab').forEach(t=>t.classList.remove('active'));
+  document.querySelector(`.stab[data-tab="${tab}"]`).classList.add('active');
+  document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));
+  document.getElementById('panel-'+tab).classList.add('active');
+}
+
+function toggleLayer(name,show){
+  if(show) layers[name].addTo(map);
+  else layers[name].remove();
+  updateLayerStatus();
+}
+
+function toggleLayerClick(name){
+  const cb = document.getElementById('tog-'+name);
+  if(cb){cb.checked=!cb.checked;toggleLayer(name,cb.checked);}
+}
+
+function updateLayerStatus(){
+  const active = Object.keys(layers).filter(k=>{
+    try{return map.hasLayer(layers[k]);}catch(e){return false;}
+  }).length;
+  document.getElementById('st-layers').textContent = active+' layer aktif';
+}
+
+function setBaseMap(type){
+  Object.values(baseMaps).forEach(b=>map.removeLayer(b));
+  baseMaps[type].addTo(map);
+  baseMaps[type].bringToBack();
+  currentBase = type;
+  document.querySelectorAll('#map-controls .map-btn').forEach(b=>b.classList.remove('active'));
+  document.getElementById('btn-'+type).classList.add('active');
+}
+
+function zoomToExtent(){
+  map.flyTo([0.5070,101.4478],12,{duration:0.8});
+}
+
+let heatmapOn = false;
+function toggleHeatmap(){
+  heatmapOn = !heatmapOn;
+  document.getElementById('btn-heat').classList.toggle('active',heatmapOn);
+  // Simple visual: pulse event markers
+  if(heatmapOn){
+    // Zoom to events extent
+    const lats = EVENTS.map(e=>e.lat), lngs = EVENTS.map(e=>e.lng);
+    map.flyToBounds([[Math.min(...lats),Math.min(...lngs)],[Math.max(...lats),Math.max(...lngs)]],{padding:[40,40],duration:0.8});
+  }
+}
+
+function toggleSidebar(){
+  document.getElementById('sidebar').classList.toggle('collapsed');
+}
+
+function toggleFullscreen(){
+  if(!document.fullscreenElement) document.documentElement.requestFullscreen();
+  else document.exitFullscreen();
+}
+
+function searchKecamatan(val){
+  if(!val.trim()) return;
+  const found = KECAMATAN_DATA.find(k=>k.nama.toLowerCase().includes(val.toLowerCase()));
+  if(found){
+    const c = KEC_POLYGONS[found.id];
+    if(c){
+      const lats=c.map(p=>p[0]),lngs=c.map(p=>p[1]);
+      map.flyToBounds([[Math.min(...lats),Math.min(...lngs)],[Math.max(...lats),Math.max(...lngs)]],{padding:[30,30],duration:0.8});
+    }
+  }
+}
+
+function exportData(){
+  const csv = ['Kecamatan,Flood,Landslide,IKS,IRA,Kelas,Luas_km2,Penduduk']
+    .concat(KECAMATAN_DATA.map(k=>`${k.nama},${k.flood},${k.landslide},${k.ika},${k.ira},${k.kelas},${k.luas},${k.penduduk}`))
+    .join('\n');
+  const blob = new Blob([csv],{type:'text/csv'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'data_risiko_bencana_pekanbaru.csv';
+  a.click();
+}
+
+// ── Koordinat mousemove ───────────────────────────────
+map.on('mousemove',e=>{
+  document.getElementById('st-coords').textContent =
+    e.latlng.lat.toFixed(4)+'°N, '+e.latlng.lng.toFixed(4)+'°E';
+});
+
+// ── Helper ────────────────────────────────────────────
+function formatDate(d){
+  const dt = new Date(d);
+  return dt.toLocaleDateString('id-ID',{day:'numeric',month:'short',year:'numeric'});
+}
+
+// ═══════════════════════════════════════════════════════
+//  INIT
+// ═══════════════════════════════════════════════════════
+function init(){
+  buildPolygons();
+  buildEventMarkers();
+  buildInfrastructure();
+  buildEventsList();
+  buildStats();
+  updateLayerStatus();
+
+  // Hide loading
+  setTimeout(()=>{
+    document.getElementById('loading').classList.add('hidden');
+  },800);
+
+  // Set dark as active base btn
+  document.getElementById('btn-dark').classList.add('active');
+}
+
+init();
+</script>
+</body>
+</html>
